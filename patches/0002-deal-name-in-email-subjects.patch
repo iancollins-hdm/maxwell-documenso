@@ -1,0 +1,109 @@
+diff --git a/packages/lib/jobs/definitions/emails/send-admin-recipient-removed-emails.handler.ts b/packages/lib/jobs/definitions/emails/send-admin-recipient-removed-emails.handler.ts
+index cce60c4..c48ac6b 100644
+--- a/packages/lib/jobs/definitions/emails/send-admin-recipient-removed-emails.handler.ts
++++ b/packages/lib/jobs/definitions/emails/send-admin-recipient-removed-emails.handler.ts
+@@ -111,7 +111,7 @@ export const run = async ({
+           },
+           from: senderEmail,
+           replyTo: replyToEmail,
+-          subject: i18n._(msg`You have been removed from a document`),
++          subject: i18n._(msg`You have been removed from "${envelope.title}"`),
+           html,
+           text,
+         });
+@@ -156,7 +156,7 @@ export const run = async ({
+         name: envelope.user.name || '',
+       },
+       from: senderEmail,
+-      subject: ownerI18n._(msg`A recipient has been removed from your document`),
++      subject: ownerI18n._(msg`A recipient has been removed from "${envelope.title}"`),
+       html,
+       text,
+     });
+diff --git a/packages/lib/jobs/definitions/emails/send-document-completed-emails.handler.ts b/packages/lib/jobs/definitions/emails/send-document-completed-emails.handler.ts
+index cd0059b..4ac3ee8 100644
+--- a/packages/lib/jobs/definitions/emails/send-document-completed-emails.handler.ts
++++ b/packages/lib/jobs/definitions/emails/send-document-completed-emails.handler.ts
+@@ -147,7 +147,7 @@ export const run = async ({ payload, io }: { payload: TSendDocumentCompletedEmai
+       ],
+       from: senderEmail,
+       replyTo: replyToEmail,
+-      subject: i18n._(msg`Signing Complete!`),
++      subject: i18n._(msg`Signing Complete: "${envelope.title}"`),
+       html,
+       text,
+       attachments: completedDocumentEmailAttachments,
+@@ -247,7 +247,7 @@ export const run = async ({ payload, io }: { payload: TSendDocumentCompletedEmai
+         subject:
+           isDirectTemplate && envelope.documentMeta?.subject
+             ? renderCustomEmailTemplate(envelope.documentMeta.subject, customEmailTemplate)
+-            : i18n._(msg`Signing Complete!`),
++            : i18n._(msg`Signing Complete: "${envelope.title}"`),
+         html,
+         text,
+         attachments: completedDocumentEmailAttachments,
+diff --git a/packages/lib/jobs/definitions/emails/send-document-deleted-emails.handler.ts b/packages/lib/jobs/definitions/emails/send-document-deleted-emails.handler.ts
+index 4e1aa9f..f770f6b 100644
+--- a/packages/lib/jobs/definitions/emails/send-document-deleted-emails.handler.ts
++++ b/packages/lib/jobs/definitions/emails/send-document-deleted-emails.handler.ts
+@@ -61,7 +61,7 @@ export const run = async ({ payload, io }: { payload: TSendDocumentDeletedEmails
+         },
+         from: senderEmail,
+         replyTo: replyToEmail,
+-        subject: i18n._(msg`Document Cancelled`),
++        subject: i18n._(msg`Document Cancelled: "${documentName}"`),
+         html,
+         text,
+       });
+diff --git a/packages/lib/jobs/definitions/emails/send-document-pending-email.handler.ts b/packages/lib/jobs/definitions/emails/send-document-pending-email.handler.ts
+index 13b2b5e..ca921dc 100644
+--- a/packages/lib/jobs/definitions/emails/send-document-pending-email.handler.ts
++++ b/packages/lib/jobs/definitions/emails/send-document-pending-email.handler.ts
+@@ -93,7 +93,7 @@ export const run = async ({ payload }: { payload: TSendDocumentPendingEmailJobDe
+     },
+     from: senderEmail,
+     replyTo: replyToEmail,
+-    subject: i18n._(msg`Waiting for others to complete signing`),
++    subject: i18n._(msg`Waiting for others to complete signing: "${envelope.title}"`),
+     html,
+     text,
+   });
+diff --git a/packages/lib/jobs/definitions/emails/send-recipient-removed-email.handler.ts b/packages/lib/jobs/definitions/emails/send-recipient-removed-email.handler.ts
+index 8f40270..f435cfb 100644
+--- a/packages/lib/jobs/definitions/emails/send-recipient-removed-email.handler.ts
++++ b/packages/lib/jobs/definitions/emails/send-recipient-removed-email.handler.ts
+@@ -97,7 +97,7 @@ export const run = async ({ payload, io }: { payload: TSendRecipientRemovedEmail
+       },
+       from: senderEmail,
+       replyTo: replyToEmail,
+-      subject: i18n._(msg`You have been removed from a document`),
++      subject: i18n._(msg`You have been removed from "${envelope.title}"`),
+       html,
+       text,
+     });
+diff --git a/packages/lib/server-only/admin/admin-super-delete-document.ts b/packages/lib/server-only/admin/admin-super-delete-document.ts
+index 3ae48a0..2a7a659 100644
+--- a/packages/lib/server-only/admin/admin-super-delete-document.ts
++++ b/packages/lib/server-only/admin/admin-super-delete-document.ts
+@@ -95,7 +95,7 @@ export const adminSuperDeleteDocument = async ({ envelopeId, requestMetadata }:
+           },
+           from: senderEmail,
+           replyTo: replyToEmail,
+-          subject: i18n._(msg`Document Cancelled`),
++          subject: i18n._(msg`Document Cancelled: "${envelope.title}"`),
+           html,
+           text,
+         });
+diff --git a/packages/lib/server-only/document/send-delete-email.ts b/packages/lib/server-only/document/send-delete-email.ts
+index 3f198c8..026fbd0 100644
+--- a/packages/lib/server-only/document/send-delete-email.ts
++++ b/packages/lib/server-only/document/send-delete-email.ts
+@@ -81,7 +81,7 @@ export const sendDeleteEmail = async ({ envelopeId, reason }: SendDeleteEmailOpt
+       name: name || '',
+     },
+     from: senderEmail,
+-    subject: i18n._(msg`Document Deleted!`),
++    subject: i18n._(msg`Document Deleted: "${envelope.title}"`),
+     html,
+     text,
+   });

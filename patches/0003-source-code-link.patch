@@ -1,0 +1,18 @@
+diff --git a/apps/remix/app/routes/_recipient+/_layout.tsx b/apps/remix/app/routes/_recipient+/_layout.tsx
+index fde4a79..a85c42a 100644
+--- a/apps/remix/app/routes/_recipient+/_layout.tsx
++++ b/apps/remix/app/routes/_recipient+/_layout.tsx
+@@ -45,6 +45,13 @@ export default function RecipientLayout({ matches }: Route.ComponentProps) {
+       >
+         <Outlet />
+       </main>
++
++      {/* AGPL-3.0 section 13: this signing service runs a modified Documenso. */}
++      <footer className="text-muted-foreground px-4 pb-4 text-center text-xs">
++        <a href="https://github.com/iancollins-hdm/maxwell-documenso" target="_blank" rel="noreferrer" className="underline">
++          Source code
++        </a>
++      </footer>
+     </div>
+   );
+ }

@@ -1,0 +1,235 @@
+diff --git a/apps/remix/app/components/general/document-signing/document-signing-page-view-v2.tsx b/apps/remix/app/components/general/document-signing/document-signing-page-view-v2.tsx
+index f2339df..a3f5929 100644
+--- a/apps/remix/app/components/general/document-signing/document-signing-page-view-v2.tsx
++++ b/apps/remix/app/components/general/document-signing/document-signing-page-view-v2.tsx
+@@ -40,6 +40,7 @@ import EnvelopeSignerForm from '../envelope-signing/envelope-signer-form';
+ import { EnvelopeSignerHeader } from '../envelope-signing/envelope-signer-header';
+ import { DocumentSigningMobileWidget } from './document-signing-mobile-widget';
+ import { DocumentSigningRejectDialog } from './document-signing-reject-dialog';
++import { EsignConsentDialog } from './esign-consent-dialog';
+ import { useRequiredEnvelopeSigningContext } from './envelope-signing-provider';
+ 
+ export const DocumentSigningPageViewV2 = () => {
+@@ -55,6 +56,7 @@ export const DocumentSigningPageViewV2 = () => {
+     recipientFieldsRemaining,
+     requiredRecipientFields,
+     selectedAssistantRecipientFields,
++    signField,
+   } = useRequiredEnvelopeSigningContext();
+ 
+   const {
+@@ -91,6 +93,34 @@ export const DocumentSigningPageViewV2 = () => {
+       <SignFieldSignatureDialog.Root />
+       <SignFieldCheckboxDialog.Root />
+ 
++      {/* Maxwell Power: the sender's e-records consent, before the document. */}
++      <EsignConsentDialog
++        fields={recipientFields}
++        signField={signField}
++        renderDecline={
++          envelope.type === EnvelopeType.DOCUMENT && allowDocumentRejection
++            ? (trigger) => (
++                <DocumentSigningRejectDialog
++                  documentId={mapSecondaryIdToDocumentId(envelope.secondaryId)}
++                  token={recipient.token}
++                  onRejected={
++                    onDocumentRejected &&
++                    ((reason) =>
++                      onDocumentRejected({
++                        token: recipient.token,
++                        documentId: mapSecondaryIdToDocumentId(envelope.secondaryId),
++                        envelopeId: envelope.id,
++                        recipientId: recipient.id,
++                        reason,
++                      }))
++                  }
++                  trigger={trigger}
++                />
++              )
++            : undefined
++        }
++      />
++
+       <EnvelopeSignerHeader />
+ 
+       {/* Main Content Area */}
+diff --git a/apps/remix/app/components/general/document-signing/esign-consent-dialog.tsx b/apps/remix/app/components/general/document-signing/esign-consent-dialog.tsx
+new file mode 100644
+index 0000000..9be9a01
+--- /dev/null
++++ b/apps/remix/app/components/general/document-signing/esign-consent-dialog.tsx
+@@ -0,0 +1,174 @@
++/**
++ * Maxwell Power modification (not part of upstream Documenso).
++ *
++ * The sender's ESIGN (15 U.S.C. 7001(c)) consumer disclosure, shown as a popup
++ * before the document, in the manner of DocuSign's and Zoho Sign's consent
++ * screens. It appears only when the sender put a consent checkbox on the
++ * document for this recipient: a required CHECKBOX field whose
++ * `fieldMeta.placeholder` is JSON starting `{"esignConsent":`. The disclosure's
++ * words travel in that JSON, so this file holds no sender's text.
++ *
++ * "I agree" ticks that same field through the ordinary sign-field call, so the
++ * consent is recorded exactly as a click on the box would record it: a
++ * DOCUMENT_FIELD_INSERTED audit entry with time, IP and browser, and the
++ * ticked box sealed into the signed PDF beside the printed disclosure.
++ * Declining opens Documenso's own reject flow.
++ */
++import { Button } from '@documenso/ui/primitives/button';
++import { Checkbox } from '@documenso/ui/primitives/checkbox';
++import {
++  Dialog,
++  DialogContent,
++  DialogDescription,
++  DialogFooter,
++  DialogHeader,
++  DialogTitle,
++} from '@documenso/ui/primitives/dialog';
++import { FieldType } from '@prisma/client';
++import { useMemo, useState } from 'react';
++
++export type EsignConsentDisclosure = {
++  esignConsent: number;
++  version: string;
++  title: string;
++  paragraphs: { heading?: string; text: string }[];
++  agreement: string;
++};
++
++type ConsentField = {
++  id: number;
++  type: FieldType;
++  inserted: boolean;
++  fieldMeta?: unknown;
++};
++
++/** The disclosure carried by a consent field, or null when the field is not one. */
++export const readEsignConsent = (field: ConsentField): EsignConsentDisclosure | null => {
++  if (field.type !== FieldType.CHECKBOX) {
++    return null;
++  }
++
++  const placeholder = (field.fieldMeta as { placeholder?: unknown } | null | undefined)?.placeholder;
++
++  if (typeof placeholder !== 'string' || !placeholder.startsWith('{"esignConsent":')) {
++    return null;
++  }
++
++  try {
++    const parsed = JSON.parse(placeholder) as Partial<EsignConsentDisclosure>;
++
++    if (
++      typeof parsed.title !== 'string' ||
++      typeof parsed.agreement !== 'string' ||
++      typeof parsed.version !== 'string' ||
++      !Array.isArray(parsed.paragraphs) ||
++      !parsed.paragraphs.every((p) => p && typeof p.text === 'string')
++    ) {
++      return null;
++    }
++
++    return parsed as EsignConsentDisclosure;
++  } catch {
++    return null;
++  }
++};
++
++export type EsignConsentDialogProps = {
++  fields: ConsentField[];
++  signField: (fieldId: number, value: { type: typeof FieldType.CHECKBOX; value: number[] }) => Promise<unknown>;
++  /** Documenso's reject dialog, opened by "I do not agree". */
++  renderDecline?: (trigger: React.ReactNode) => React.ReactNode;
++};
++
++export const EsignConsentDialog = ({ fields, signField, renderDecline }: EsignConsentDialogProps) => {
++  const consent = useMemo(() => {
++    for (const field of fields) {
++      const disclosure = readEsignConsent(field);
++      if (disclosure) {
++        return { field, disclosure };
++      }
++    }
++    return null;
++  }, [fields]);
++
++  const [checked, setChecked] = useState(false);
++  const [submitting, setSubmitting] = useState(false);
++  const [error, setError] = useState<string | null>(null);
++
++  if (!consent || consent.field.inserted) {
++    return null;
++  }
++
++  const { disclosure } = consent;
++
++  const onAgree = async () => {
++    setSubmitting(true);
++    setError(null);
++    try {
++      await signField(consent.field.id, { type: FieldType.CHECKBOX, value: [0] });
++    } catch {
++      setError('We could not record your consent. Check your connection and try again.');
++    } finally {
++      setSubmitting(false);
++    }
++  };
++
++  return (
++    <Dialog open>
++      <DialogContent
++        hideClose
++        className="flex max-h-[90dvh] w-[calc(100vw-1.5rem)] max-w-lg flex-col gap-0 p-0"
++        onEscapeKeyDown={(event) => event.preventDefault()}
++        onPointerDownOutside={(event) => event.preventDefault()}
++        onInteractOutside={(event) => event.preventDefault()}
++      >
++        <DialogHeader className="border-b px-5 pt-5 pb-3 text-left">
++          <DialogTitle className="whitespace-normal">{disclosure.title}</DialogTitle>
++          <DialogDescription>Please read this before you open the document.</DialogDescription>
++        </DialogHeader>
++
++        <div className="space-y-3 overflow-y-auto px-5 py-4 text-foreground text-sm leading-relaxed">
++          {disclosure.paragraphs.map((paragraph, index) => (
++            <div key={index}>
++              {paragraph.heading && <p className="font-semibold">{paragraph.heading}</p>}
++              <p>{paragraph.text}</p>
++            </div>
++          ))}
++        </div>
++
++        <div className="border-t px-5 pt-3 pb-5">
++          <label className="flex cursor-pointer items-start gap-3 text-sm" htmlFor="esign-consent-agree">
++            <Checkbox
++              id="esign-consent-agree"
++              className="mt-0.5 h-5 w-5"
++              checked={checked}
++              onCheckedChange={(value) => setChecked(value === true)}
++            />
++            <span className="font-medium">{disclosure.agreement}</span>
++          </label>
++
++          {error && <p className="mt-2 text-destructive text-sm">{error}</p>}
++
++          <DialogFooter className="mt-4 flex-col-reverse gap-2 sm:flex-row sm:justify-between">
++            {renderDecline?.(
++              <Button type="button" variant="ghost" className="w-full sm:w-auto">
++                I do not agree
++              </Button>,
++            )}
++            <Button
++              type="button"
++              className="w-full sm:w-auto"
++              disabled={!checked || submitting}
++              loading={submitting}
++              onClick={() => void onAgree()}
++            >
++              I agree, continue
++            </Button>
++          </DialogFooter>
++
++          <p className="mt-3 text-muted-foreground text-xs">Disclosure version {disclosure.version}</p>
++        </div>
++      </DialogContent>
++    </Dialog>
++  );
++};
