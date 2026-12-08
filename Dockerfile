@@ -23,10 +23,13 @@ FROM node:24-alpine3.23 AS build
 RUN apk add --no-cache libc6-compat jq make cmake g++ openssl bash font-freefont
 WORKDIR /app
 COPY --from=source /src/ .
+COPY verify-npm-release-age.mjs /usr/local/bin/verify-npm-release-age.mjs
 ENV HUSKY=0 DOCKER_OUTPUT=1 NODE_OPTIONS="--max-old-space-size=8192" \
     NEXT_PRIVATE_ENCRYPTION_KEY=CAFEBABE NEXT_PRIVATE_ENCRYPTION_SECONDARY_KEY=DEADBEEF \
     NEXT_PUBLIC_BASE_PATH=""
-RUN npm ci --no-audit --no-fund
+# npm ci installs versions already selected by the lockfile without checking their age.
+RUN node /usr/local/bin/verify-npm-release-age.mjs && \
+    npm ci --registry=https://registry.npmjs.org/ --no-audit --no-fund
 RUN npx turbo run build --filter=@documenso/remix...
 
 FROM documenso/documenso:${DOCUMENSO_VERSION}
