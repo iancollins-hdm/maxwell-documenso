@@ -55,6 +55,11 @@ The result runs exactly like `documenso/documenso:v2.21.1`. To move to a new
 Documenso release, change `DOCUMENSO_VERSION`, rebuild, and fix the patch if it
 no longer applies.
 
+Before installing dependencies, the build checks the exact versions in the
+upstream npm lockfile against publication dates from the npm registry. Every
+registry version must be at least seven days old. Missing publication dates
+and dependencies from outside the npm registry stop the build.
+
 ## Licence
 
 Documenso is AGPL-3.0. A modified copy that the public uses over a network must
