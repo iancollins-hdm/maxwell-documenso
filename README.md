@@ -61,6 +61,16 @@ chosen one, and logs an error once: the rate limits would then count every reque
 as one unknown address. Unset, upstream's behaviour is unchanged, with a warning in
 the log. Its tests are in the patch (`packages/lib/universal/get-ip-address.test.ts`).
 
+`patches/0005-no-signing-card-sharing.patch`: nobody can share a signing card. Upstream
+shows a "Share" button on the page a signer sees after signing (and "Share Signing Card"
+in the document menus), which makes a public `/share/<slug>` link and offers to post it
+on X; that link's preview image is the signer's name and handwritten signature. Calvin,
+2026-12-15: we do not want customers doing that. The patch removes the three buttons,
+makes the server refuse every request to create a share link (a signer's token or a
+signed-in user), and answers 404 for every `/share/<slug>` page and preview image that
+is not a certificate QR link (`qr_…`, kept), so links made before this build show
+nothing either. The share-link rows stay in the database, unused.
+
 ## Settings on Cloud Run
 
 Service `documenso`, project `maxwell-esign`, beside the usual Documenso settings:
