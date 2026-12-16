@@ -1,18 +1,85 @@
 diff --git a/apps/remix/app/routes/_recipient+/_layout.tsx b/apps/remix/app/routes/_recipient+/_layout.tsx
-index fde4a79..a85c42a 100644
+index fde4a79..87c1a52 100644
 --- a/apps/remix/app/routes/_recipient+/_layout.tsx
 +++ b/apps/remix/app/routes/_recipient+/_layout.tsx
-@@ -45,6 +45,13 @@ export default function RecipientLayout({ matches }: Route.ComponentProps) {
+@@ -45,6 +45,19 @@ export default function RecipientLayout({ matches }: Route.ComponentProps) {
        >
          <Outlet />
        </main>
 +
-+      {/* AGPL-3.0 section 13: this signing service runs a modified Documenso. */}
++      {/* AGPL-3.0 section 13: this signing service runs a modified Documenso. The notice page
++          offers its source; keep this link on every recipient page. */}
 +      <footer className="text-muted-foreground px-4 pb-4 text-center text-xs">
-+        <a href="https://github.com/iancollins-hdm/maxwell-documenso" target="_blank" rel="noreferrer" className="underline">
-+          Source code
-+        </a>
++        <Link
++          to="/articles/open-source"
++          target="_blank"
++          rel="noopener noreferrer"
++          className="duration-200 hover:text-foreground hover:underline"
++        >
++          <Trans>Open-source notices</Trans>
++        </Link>
 +      </footer>
      </div>
    );
  }
+diff --git a/apps/remix/app/routes/_unauthenticated+/articles.open-source.tsx b/apps/remix/app/routes/_unauthenticated+/articles.open-source.tsx
+new file mode 100644
+index 0000000..f74d47b
+--- /dev/null
++++ b/apps/remix/app/routes/_unauthenticated+/articles.open-source.tsx
+@@ -0,0 +1,55 @@
++import { Trans } from '@lingui/react/macro';
++
++// AGPL-3.0 section 13: the signing pages link here, and this page offers the
++// Corresponding Source of the modified Documenso that runs this service.
++const SOURCE_URL = 'https://github.com/iancollins-hdm/maxwell-documenso';
++const UPSTREAM_URL = 'https://github.com/documenso/documenso';
++const LICENSE_URL = 'https://www.gnu.org/licenses/agpl-3.0.html';
++
++export function meta() {
++  return [{ title: 'Open-source notices' }, { name: 'robots', content: 'noindex' }];
++}
++
++export default function OpenSourceNotices() {
++  return (
++    <div>
++      <article className="prose dark:prose-invert">
++        <h1>
++          <Trans>Open-source notices</Trans>
++        </h1>
++
++        <p>
++          <Trans>
++            This electronic signing service is built on Documenso, open-source software licensed under the GNU Affero
++            General Public License, version 3 (AGPL-3.0).
++          </Trans>
++        </p>
++
++        <p>
++          <Trans>
++            The service runs a version of Documenso with a small number of changes. Under the AGPL, anyone who uses it may
++            get the complete source code of the version running here, including those changes, at no charge:
++          </Trans>
++        </p>
++
++        <ul>
++          <li>
++            <a href={SOURCE_URL} target="_blank" rel="noopener noreferrer">
++              <Trans>Source code of this service</Trans>
++            </a>
++          </li>
++          <li>
++            <a href={UPSTREAM_URL} target="_blank" rel="noopener noreferrer">
++              <Trans>Documenso</Trans>
++            </a>
++          </li>
++          <li>
++            <a href={LICENSE_URL} target="_blank" rel="noopener noreferrer">
++              <Trans>GNU Affero General Public License, version 3</Trans>
++            </a>
++          </li>
++        </ul>
++      </article>
++    </div>
++  );
++}

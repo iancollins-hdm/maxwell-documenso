@@ -1,7 +1,7 @@
 # Maxwell Power's Documenso: the official v2.21.1 image with five changes, the
 # e-records consent popup (patches/0001-esign-consent-popup.patch), the
 # document's name in email subjects (patches/0002-deal-name-in-email-subjects.patch),
-# a "Source code" link on recipient pages (patches/0003-source-code-link.patch),
+# an "Open-source notices" link on recipient pages (patches/0003-source-code-link.patch),
 # the signer's real IP address behind the load balancer
 # (patches/0004-real-client-ip.patch) and no signing-card sharing
 # (patches/0005-no-signing-card-sharing.patch).
