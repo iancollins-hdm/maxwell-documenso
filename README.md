@@ -41,11 +41,16 @@ signed, rejected, cancelled and expired notices already named the document. The
 build's `npm run translate` extracts the new strings into the English catalogue;
 other languages fall back to English, which Maxwell does not use anyway.
 
-`patches/0003-source-code-link.patch`: a small "Source code" link at the foot of
-every recipient page (signing included), pointing to the public copy of this
-folder at https://github.com/iancollins-hdm/maxwell-documenso. That is how the
-AGPL's section 13 offer reaches the people who sign. Keep that copy in step with
-this folder whenever a patch is added or changed.
+`patches/0003-source-code-link.patch`: a small "Open-source notices" link at the
+foot of every recipient page (signing included), opening
+`/articles/open-source` on the signing site. That page says in plain words that
+the service is built on Documenso under the AGPL-3.0 and links to the public copy
+of this folder (https://github.com/iancollins-hdm/maxwell-documenso), to upstream
+and to the licence. That is how the AGPL's section 13 offer reaches the people
+who sign. (Until 2026-12-16 the link read "Source code" and went straight to
+GitHub; Ian found that out of place on a consumer signing page.) Keep the link on
+every recipient page, and keep the public copy in step with this folder whenever
+a patch is added or changed.
 
 `patches/0004-real-client-ip.patch`: the IP address recorded for a signer is the
 one Google's load balancer saw, not one the signer's browser chose. Upstream takes
