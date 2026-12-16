@@ -1,11 +1,14 @@
-# Maxwell Power's Documenso: the official v2.21.1 image with three changes, the
+# Maxwell Power's Documenso: the official v2.21.1 image with four changes, the
 # e-records consent popup (patches/0001-esign-consent-popup.patch), the
-# document's name in email subjects (patches/0002-deal-name-in-email-subjects.patch)
-# and a "Source code" link on recipient pages (patches/0003-source-code-link.patch).
+# document's name in email subjects (patches/0002-deal-name-in-email-subjects.patch),
+# a "Source code" link on recipient pages (patches/0003-source-code-link.patch)
+# and the signer's real IP address behind the load balancer
+# (patches/0004-real-client-ip.patch).
 #
 # Build from this folder:  docker build -t documenso-maxwell documenso/
-# Runs exactly like documenso/documenso:v2.21.1 (same variables, same start
-# script); only the web app's compiled files differ.
+# Runs exactly like documenso/documenso:v2.21.1 (same variables, plus
+# NEXT_PRIVATE_TRUSTED_PROXIES for patch 0004, same start script); only the web
+# app's compiled files differ.
 #
 # AGPL section 13: anyone who signs through a modified Documenso must be able to
 # get its source. The source is upstream v2.21.1 plus the patches in this folder.

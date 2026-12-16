@@ -1,0 +1,287 @@
+diff --git a/packages/lib/universal/get-ip-address.test.ts b/packages/lib/universal/get-ip-address.test.ts
+new file mode 100644
+index 0000000..54f037c
+--- /dev/null
++++ b/packages/lib/universal/get-ip-address.test.ts
+@@ -0,0 +1,134 @@
++import { afterEach, describe, expect, it } from 'vitest';
++
++import { getIpAddress, parseTrustedProxies } from './get-ip-address';
++
++// Maxwell's load balancer, and the ranges Google's front ends connect from.
++const TRUSTED = '136.81.144.47, 35.191.0.0/16, 130.211.0.0/22';
++
++const request = (headers: Record<string, string>) => new Request('https://example.com/', { headers });
++
++afterEach(() => {
++  delete process.env.NEXT_PRIVATE_TRUSTED_PROXIES;
++});
++
++describe('getIpAddress without NEXT_PRIVATE_TRUSTED_PROXIES (upstream behaviour)', () => {
++  it('takes the first X-Forwarded-For entry', () => {
++    expect(getIpAddress(request({ 'x-forwarded-for': '203.0.113.7, 198.51.100.20' }))).toBe('203.0.113.7');
++  });
++
++  it('falls back to X-Real-IP', () => {
++    expect(getIpAddress(request({ 'x-real-ip': '198.51.100.20' }))).toBe('198.51.100.20');
++  });
++});
++
++describe('getIpAddress behind a trusted proxy', () => {
++  const withTrusted = () => {
++    process.env.NEXT_PRIVATE_TRUSTED_PROXIES = TRUSTED;
++  };
++
++  it('takes the address the load balancer saw', () => {
++    withTrusted();
++    expect(getIpAddress(request({ 'x-forwarded-for': '198.51.100.20, 136.81.144.47' }))).toBe('198.51.100.20');
++  });
++
++  it('ignores addresses the client put in the header itself', () => {
++    withTrusted();
++    expect(getIpAddress(request({ 'x-forwarded-for': '203.0.113.7, 198.51.100.20, 136.81.144.47' }))).toBe(
++      '198.51.100.20',
++    );
++  });
++
++  it('is not fooled by a client that writes the load balancer address into the header', () => {
++    withTrusted();
++    expect(
++      getIpAddress(request({ 'x-forwarded-for': '203.0.113.7, 136.81.144.47, 198.51.100.20, 136.81.144.47' })),
++    ).toBe('198.51.100.20');
++  });
++
++  it('skips a Google front end hop after the load balancer', () => {
++    withTrusted();
++    expect(getIpAddress(request({ 'x-forwarded-for': '203.0.113.7, 198.51.100.20, 136.81.144.47, 35.191.12.34' }))).toBe(
++      '198.51.100.20',
++    );
++  });
++
++  it('takes the only address of a caller that did not come through the load balancer', () => {
++    withTrusted();
++    expect(getIpAddress(request({ 'x-forwarded-for': '10.10.0.5' }))).toBe('10.10.0.5');
++  });
++
++  it('copes with spaces, empty entries and an IPv6 client', () => {
++    withTrusted();
++    expect(getIpAddress(request({ 'x-forwarded-for': ' , 2001:db8::1 ,136.81.144.47' }))).toBe('2001:db8::1');
++  });
++
++  it('treats an IPv4 address written the IPv6 way as that address', () => {
++    withTrusted();
++    expect(getIpAddress(request({ 'x-forwarded-for': '198.51.100.20, ::ffff:136.81.144.47' }))).toBe('198.51.100.20');
++  });
++
++  it('finds no address when every hop is a trusted proxy', () => {
++    withTrusted();
++    expect(() => getIpAddress(request({ 'x-forwarded-for': '136.81.144.47' }))).toThrow('No IP address found');
++  });
++
++  it('does not believe headers a client can set freely', () => {
++    withTrusted();
++    expect(() =>
++      getIpAddress(
++        request({
++          'x-real-ip': '203.0.113.7',
++          'x-client-ip': '203.0.113.8',
++          'cf-connecting-ip': '203.0.113.9',
++          'true-client-ip': '203.0.113.10',
++        }),
++      ),
++    ).toThrow('No IP address found');
++  });
++
++  it('reads two X-Forwarded-For header lines as one list', () => {
++    withTrusted();
++    const headers = new Headers();
++    headers.append('x-forwarded-for', '203.0.113.7');
++    headers.append('x-forwarded-for', '198.51.100.20, 136.81.144.47');
++    expect(getIpAddress(new Request('https://example.com/', { headers }))).toBe('198.51.100.20');
++  });
++
++  it('fails closed on a setting that is present but empty', () => {
++    process.env.NEXT_PRIVATE_TRUSTED_PROXIES = ' ';
++    expect(() => getIpAddress(request({ 'x-forwarded-for': '203.0.113.7, 198.51.100.20, 136.81.144.47' }))).toThrow(
++      'NEXT_PRIVATE_TRUSTED_PROXIES',
++    );
++  });
++
++  it('fails closed on a setting it cannot read', () => {
++    process.env.NEXT_PRIVATE_TRUSTED_PROXIES = '136.81.144.47, not-an-address';
++    expect(() => getIpAddress(request({ 'x-forwarded-for': '203.0.113.7, 198.51.100.20, 136.81.144.47' }))).toThrow(
++      'NEXT_PRIVATE_TRUSTED_PROXIES',
++    );
++  });
++});
++
++describe('parseTrustedProxies', () => {
++  it('reads addresses and ranges', () => {
++    expect(parseTrustedProxies('136.81.144.47, 35.191.0.0/16, 2600:1901::1')).toEqual([
++      { kind: 'v4', network: 0x8851902f, mask: 0xffffffff },
++      { kind: 'v4', network: 0x23bf0000, mask: 0xffff0000 },
++      { kind: 'exact', address: '2600:1901::1' },
++    ]);
++  });
++
++  it('reads the production setting', () => {
++    expect(parseTrustedProxies(TRUSTED)).toHaveLength(3);
++  });
++
++  it('refuses a setting that names nothing', () => {
++    expect(() => parseTrustedProxies(' , ')).toThrow('names no proxy');
++  });
++
++  it('refuses a bad range, a range that trusts everything, or an IPv6 range', () => {
++    for (const bad of ['10.0.0.0/33', '10.0.0.0/', '10.0.0.0/0', '10.0.0.0/1e1', '10.0.0.0/ 8', '10.0.0.0/8/1', '2600:1901::/32', 'example.com', '300.1.1.1']) {
++      expect(() => parseTrustedProxies(bad), bad).toThrow('NEXT_PRIVATE_TRUSTED_PROXIES');
++    }
++  });
++});
+diff --git a/packages/lib/universal/get-ip-address.ts b/packages/lib/universal/get-ip-address.ts
+index 8b83885..1c1f345 100644
+--- a/packages/lib/universal/get-ip-address.ts
++++ b/packages/lib/universal/get-ip-address.ts
+@@ -1,7 +1,44 @@
++import { env } from '../utils/env';
++
++/**
++ * Maxwell Power (patch 0004): the client's real address when this server sits behind a
++ * proxy it can name.
++ *
++ * Upstream takes the FIRST X-Forwarded-For entry. Proxies append to that header, so its
++ * first entry is whatever the browser itself sent: a signer could put any address they liked
++ * into the audit log and the signing certificate, and step round the per-address rate limits.
++ *
++ * NEXT_PRIVATE_TRUSTED_PROXIES lists the proxies in front of this server, as IPv4 addresses,
++ * IPv4 CIDR ranges or exact IPv6 addresses, separated by commas. The client is then the
++ * right-most X-Forwarded-For entry that is not one of them: the address the outermost trusted
++ * proxy saw the request come from. Behind Google's external Application Load Balancer the
++ * header arrives as "<whatever the client sent>, <client>, <load balancer>", so naming the
++ * load balancer's address is enough. While it is set, headers a client can set freely
++ * (X-Real-IP, X-Client-IP, CF-Connecting-IP, True-Client-IP) are ignored.
++ *
++ * Unset, the behaviour is upstream's, unchanged.
++ */
+ export const getIpAddress = (req: Request) => {
++  const trustedProxies = getTrustedProxies(env('NEXT_PRIVATE_TRUSTED_PROXIES'));
++
+   // Check for forwarded headers first (common in proxy setups)
+   const forwarded = req.headers.get('x-forwarded-for');
+ 
++  if (trustedProxies) {
++    const hops = (forwarded ?? '')
++      .split(',')
++      .map((hop) => hop.trim())
++      .filter(Boolean);
++
++    for (let index = hops.length - 1; index >= 0; index--) {
++      if (!isTrustedProxy(hops[index], trustedProxies)) {
++        return hops[index];
++      }
++    }
++
++    throw new Error('No IP address found');
++  }
++
+   if (forwarded) {
+     // x-forwarded-for can contain multiple IPs, take the first one
+     return forwarded.split(',')[0].trim();
+@@ -37,3 +74,97 @@ export const getIpAddress = (req: Request) => {
+ 
+   throw new Error('No IP address found');
+ };
++
++type TrustedProxy = { kind: 'v4'; network: number; mask: number } | { kind: 'exact'; address: string };
++
++let cached: { setting: string | undefined; proxies: TrustedProxy[] | null; error: Error | null } | null = null;
++let warnedUnset = false;
++
++/**
++ * The parsed NEXT_PRIVATE_TRUSTED_PROXIES, or null when it is unset.
++ *
++ * A setting that is present but cannot be read, or names nothing, fails closed: every call
++ * throws, so no address is recorded rather than one the client chose. That is logged once,
++ * because the rate limits then count every request as one unknown address.
++ */
++const getTrustedProxies = (setting: string | undefined): TrustedProxy[] | null => {
++  if (!cached || cached.setting !== setting) {
++    try {
++      cached = { setting, proxies: setting === undefined ? null : parseTrustedProxies(setting), error: null };
++    } catch (error) {
++      cached = { setting, proxies: null, error: error instanceof Error ? error : new Error(String(error)) };
++      console.error(`[get-ip-address] ${cached.error?.message}: no client IP addresses will be recorded`);
++    }
++
++    if (setting === undefined && !warnedUnset && env('NODE_ENV') === 'production') {
++      warnedUnset = true;
++      console.warn(
++        '[get-ip-address] NEXT_PRIVATE_TRUSTED_PROXIES is not set: client IP addresses are taken from the first ' +
++          'X-Forwarded-For entry, which the client can choose',
++      );
++    }
++  }
++
++  if (cached.error) {
++    throw cached.error;
++  }
++
++  return cached.proxies;
++};
++
++/** Reads the setting. Throws on anything it cannot read, and when it names nothing. */
++export const parseTrustedProxies = (setting: string): TrustedProxy[] => {
++  const proxies = setting
++    .split(',')
++    .map((entry) => entry.trim())
++    .filter(Boolean)
++    .map((entry): TrustedProxy => {
++      const [address, prefix, ...rest] = entry.split('/');
++      const v4 = parseIpv4(address);
++
++      if (v4 !== null && rest.length === 0) {
++        // A prefix of 1 to 32 bits. Not 0: trusting every address would record none.
++        const bits = prefix === undefined ? 32 : /^\d{1,2}$/.test(prefix) ? Number(prefix) : NaN;
++
++        if (!(bits >= 1 && bits <= 32)) {
++          throw new Error(`NEXT_PRIVATE_TRUSTED_PROXIES: bad range "${entry}"`);
++        }
++
++        const mask = (0xffffffff << (32 - bits)) >>> 0;
++
++        return { kind: 'v4', network: (v4 & mask) >>> 0, mask };
++      }
++
++      if (v4 !== null || prefix !== undefined || !address.includes(':')) {
++        throw new Error(`NEXT_PRIVATE_TRUSTED_PROXIES: "${entry}" is not an IPv4 address or range, or an IPv6 address`);
++      }
++
++      return { kind: 'exact', address: address.toLowerCase() };
++    });
++
++  if (proxies.length === 0) {
++    throw new Error('NEXT_PRIVATE_TRUSTED_PROXIES is set but names no proxy');
++  }
++
++  return proxies;
++};
++
++const isTrustedProxy = (hop: string, proxies: TrustedProxy[]) => {
++  // An IPv4 client written the IPv6 way ("::ffff:198.51.100.7") is still that IPv4 address.
++  const address = hop.toLowerCase().replace(/^::ffff:(?=\d+\.\d+\.\d+\.\d+$)/, '');
++  const v4 = parseIpv4(address);
++
++  return proxies.some((proxy) =>
++    proxy.kind === 'v4' ? v4 !== null && ((v4 & proxy.mask) >>> 0) === proxy.network : proxy.address === address,
++  );
++};
++
++const parseIpv4 = (value: string): number | null => {
++  const parts = value.split('.');
++
++  if (parts.length !== 4 || parts.some((part) => !/^\d{1,3}$/.test(part) || Number(part) > 255)) {
++    return null;
++  }
++
++  return parts.reduce((acc, part) => ((acc << 8) | Number(part)) >>> 0, 0);
++};

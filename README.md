@@ -47,6 +47,43 @@ folder at https://github.com/iancollins-hdm/maxwell-documenso. That is how the
 AGPL's section 13 offer reaches the people who sign. Keep that copy in step with
 this folder whenever a patch is added or changed.
 
+`patches/0004-real-client-ip.patch`: the IP address recorded for a signer is the
+one Google's load balancer saw, not one the signer's browser chose. Upstream takes
+the first `X-Forwarded-For` entry, which any browser can set (checked on
+esign.maxwellpower.com on 2026-12-15: each made-up `X-Forwarded-For` value was
+treated as a new address). That address is printed on the signing certificate,
+written to every audit-log row, and keys the per-address rate limits, the login
+limit included. With `NEXT_PRIVATE_TRUSTED_PROXIES` set, the address is the
+right-most `X-Forwarded-For` entry that is not a listed proxy, and the headers a
+client can set freely (`X-Real-IP` and the like) are ignored. A setting that is
+present but cannot be read, or names nothing, records no address rather than a
+chosen one, and logs an error once: the rate limits would then count every request
+as one unknown address. Unset, upstream's behaviour is unchanged, with a warning in
+the log. Its tests are in the patch (`packages/lib/universal/get-ip-address.test.ts`).
+
+## Settings on Cloud Run
+
+Service `documenso`, project `maxwell-esign`, beside the usual Documenso settings:
+
+| Setting | Value | Why |
+| --- | --- | --- |
+| `NEXT_PRIVATE_TRUSTED_PROXIES` | `136.81.144.47,35.191.0.0/16,130.211.0.0/22` | The load balancer's address (static address `esign-ip`, forwarding rules `esign-https-fr` and `esign-http-fr`) and the ranges Google's front ends connect from. Read by patch 0004. If the load balancer's address changes, change this with it, or every signer is recorded as the load balancer. |
+| `NEXT_PRIVATE_SIGNING_TIMESTAMP_AUTHORITY` | `http://timestamp.digicert.com,http://ts.ssl.com` | Upstream's own setting. Each sealed PDF then carries an RFC 3161 timestamp from one of these services, long-term-validation data and an archival document timestamp (PAdES B-LTA), which proves from outside Maxwell when it was sealed. One service is picked at random per attempt and a failed seal is retried three times, so two services means one being down does not stop sealing. Unset, a sealed PDF carries only Maxwell's own clock. |
+
+To check the address handling after a deploy, read `x-ratelimit-remaining` on
+`https://esign.maxwellpower.com/api/v1/documents` (it counts requests per address
+per minute):
+
+1. From one network, send requests with no `X-Forwarded-For`, with made-up ones
+   (`-H "X-Forwarded-For: 203.0.113.7"`, then `203.0.113.8`), and with two header
+   lines at once. Every request should count down the same counter.
+2. At the same time, from a second network (another machine, Cloud Shell, a Cloud
+   Run job), send a request. It must start its own counter. If it continues the
+   first network's counter, every client is being recorded as one address (a proxy
+   missing from the setting): fix the setting before anyone signs.
+3. The next audit-log row (Documenso's document history) should show the signer's
+   own address, never 136.81.144.47 or a 35.191.x.x / 130.211.x.x address.
+
 ## Building
 
     docker build -t documenso-maxwell documenso/
