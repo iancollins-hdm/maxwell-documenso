@@ -1,0 +1,49 @@
+name: patches-apply
+
+# Pull-request check for Maxwell's Documenso build. Production (esign.maxwellpower.com)
+# runs the image built from this folder, so a patch that no longer applies, or a
+# Dockerfile that points at a different release than the patches were written for,
+# must be caught here and not at `docker build` time on someone's laptop.
+#
+# It does what the Dockerfile's first stage does: clone the pinned upstream release and
+# apply every patch in order. No Google sign-in, no secrets, no third-party action
+# beyond the pinned checkout. It does NOT build the app or start it.
+#
+# To make this binding, require the check named `patches-apply` on `main`
+# (Settings > Branches > Add rule > "Require status checks"). Until then it is advisory.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  patches-apply:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Apply every patch to the pinned Documenso release
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^ARG DOCUMENSO_VERSION=//p' Dockerfile | head -1)
+          case "$version" in v[0-9]*) ;; *) echo "Cannot read DOCUMENSO_VERSION from Dockerfile: '$version'"; exit 1 ;; esac
+          echo "Pinned release: $version"
+          git clone --depth 1 --branch "$version" https://github.com/documenso/documenso.git "$RUNNER_TEMP/src"
+          cd "$RUNNER_TEMP/src"
+          n=0
+          for p in "$GITHUB_WORKSPACE"/patches/*.patch; do
+            echo "::group::$(basename "$p")"
+            git apply --verbose "$p"
+            echo "::endgroup::"
+            n=$((n + 1))
+          done
+          echo "Applied $n patches cleanly to $version."
+          [ "$n" -ge 1 ] || { echo "No patches found"; exit 1; }
